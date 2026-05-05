@@ -1,0 +1,53 @@
+version: "3.8"
+
+services:
+  # PostgreSQL database
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: smartbook
+      POSTGRES_USER: smartbook
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-devpassword}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartbook"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Express.js API backend
+  api:
+    build:
+      context: ../backend
+      dockerfile: ../docker/Dockerfile.api
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgres://smartbook:${DB_PASSWORD:-devpassword}@db:5432/smartbook
+      JWT_SECRET: ${JWT_SECRET:-smartbook-dev-secret}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      AI_ENGINE_URL: http://ai-engine:5000
+      NODE_ENV: development
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Python AI scheduling engine
+  ai-engine:
+    build:
+      context: ../ai-engine
+      dockerfile: ../docker/Dockerfile.ai
+    ports:
+      - "5000:5000"
+    environment:
+      FLASK_ENV: development
+    restart: unless-stopped
+
+volumes:
+  pgdata:
